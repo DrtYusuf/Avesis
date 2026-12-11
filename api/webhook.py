@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
 import json
 import logging
 import os
@@ -29,9 +30,15 @@ from main import cmd_kontrol, cmd_durum
 from selection import cmd_sec, on_callback
 import main as _main
 
-# ── Singleton Application (reused across warm invocations) ───────────────────
-_app: Application | None = None
-_loop = asyncio.new_event_loop()
+
+def _run_async(coro):
+    """Run async code safely, even when called inside an already-running loop."""
+    try:
+        asyncio.get_running_loop()
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+            return pool.submit(asyncio.run, coro).result()
+    except RuntimeError:
+        return asyncio.run(coro)
 
 
 async def _init_app() -> Application:
@@ -57,14 +64,6 @@ async def _init_app() -> Application:
     return app
 
 
-def _get_app() -> Application:
-    global _app
-    if _app is None:
-        asyncio.set_event_loop(_loop)
-        _app = _loop.run_until_complete(_init_app())
-    return _app
-
-
 # ── Vercel handler ───────────────────────────────────────────────────────────
 
 class handler(BaseHTTPRequestHandler):
@@ -73,9 +72,12 @@ class handler(BaseHTTPRequestHandler):
             content_length = int(self.headers.get("Content-Length", 0))
             body = json.loads(self.rfile.read(content_length))
 
-            app = _get_app()
-            update = Update.de_json(body, app.bot)
-            _loop.run_until_complete(app.process_update(update))
+            async def _process():
+                app = await _init_app()
+                update = Update.de_json(body, app.bot)
+                await app.process_update(update)
+
+            _run_async(_process())
 
             self.send_response(200)
             self.send_header("Content-Type", "application/json")

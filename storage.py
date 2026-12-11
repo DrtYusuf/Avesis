@@ -216,7 +216,7 @@ def store_search_query(chat_id, query: str):
     r = _get_redis()
     if r is not None:
         try:
-            r.set(f"search:{chat_id}", query, ex=3600)
+            r.set(f"search:{chat_id}", query)
         except Exception as e:
             logger.error("Arama sorgusu kaydedilemedi: %s", e)
 

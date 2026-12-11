@@ -140,7 +140,16 @@ async def check_professors(silent: bool = False, reply_chat_id=None) -> int:
             is_new_profile = url not in seen
 
             logger.info("Kontrol ediliyor: %s", url)
-            result = scrape_professor(url)
+            try:
+                result = scrape_professor(url)
+            except Exception as exc:
+                logger.error("Beklenmeyen hata (%s): %s", url, exc, exc_info=True)
+                professor_name = names.get(url, url.rstrip("/").split("/")[-1])
+                _error_counts[url] = _error_counts.get(url, 0) + 1
+                if not silent and _error_counts[url] <= MAX_CONSECUTIVE_ERRORS:
+                    await send_error_alert(f"{professor_name}\n{exc}")
+                failed_names.append(professor_name)
+                continue
             professor_name = result["professor_name"]
             _bad_names = ("Bilinmeyen Hoca", "Hata")
             if not professor_name or professor_name in _bad_names:
@@ -424,7 +433,8 @@ async def post_init(application: Application):
     except Exception as e:
         logger.warning("Komut menüsü ayarlanamadı: %s", e)
     await send_startup_message()
-    await check_professors(silent=True)
+    first_run = not bool(load_seen())
+    await check_professors(silent=first_run)
     _spawn(_warm_faculty_cache())
     _spawn(_scheduler_loop())
     logger.info("Scheduler başlatıldı.")
