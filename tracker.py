@@ -250,14 +250,16 @@ def _parse_announcements_generic(section, professor_url: str) -> list:
 def _friendly_error(exc: Exception) -> str:
     """Convert a requests exception into a user-friendly Turkish message."""
     msg = str(exc)
+    # Sıra önemli: zaman aşımı hataları da metninde "Connection" içerir
+    # (HTTPSConnectionPool...), bu yüzden önce türüne bakılır.
+    if isinstance(exc, requests.Timeout) or "timed out" in msg:
+        return "AVESİS sunucusu yanıt vermedi (zaman aşımı). Sonraki kontrolde tekrar denenecek."
     if "500" in msg:
         return "AVESİS sunucusu geçici olarak hata veriyor (500). Sonraki kontrolde tekrar denenecek."
     if "502" in msg or "503" in msg or "504" in msg:
         return "AVESİS sunucusu şu an erişilemez durumda. Sonraki kontrolde tekrar denenecek."
-    if "ConnectionError" in msg or "Connection" in msg:
+    if isinstance(exc, requests.ConnectionError):
         return "AVESİS sunucusuna bağlanılamıyor. İnternet bağlantısı veya sunucu kaynaklı olabilir."
-    if "Timeout" in msg or "timed out" in msg:
-        return "AVESİS sunucusu yanıt vermedi (zaman aşımı). Sonraki kontrolde tekrar denenecek."
     return f"AVESİS'e erişimde hata oluştu: {msg[:200]}"
 
 

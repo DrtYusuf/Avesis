@@ -229,3 +229,16 @@ def load_search_query(chat_id) -> str:
         except Exception:
             return ""
     return ""
+
+
+# ── Consecutive error state (persists across serverless runs) ────────────────
+
+def load_error_state() -> dict:
+    data = _load_json("error_state", os.path.join(DATA_DIR, "error_state.json"))
+    data.setdefault("counts", {})
+    data.setdefault("alerted", {})
+    return data
+
+
+def save_error_state(state: dict):
+    _save_json("error_state", os.path.join(DATA_DIR, "error_state.json"), state)

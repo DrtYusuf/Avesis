@@ -33,6 +33,7 @@ from storage import (
     get_known_count, load_tracked,
     load_stats, save_stats, increment_daily_count,
     load_professor_names, save_professor_names,
+    load_error_state, save_error_state,
 )
 from tracker import scrape_professor
 
@@ -118,6 +119,12 @@ async def check_professors(silent: bool = False, reply_chat_id=None) -> int:
         names = load_professor_names()
         tracked = load_tracked()
 
+        # Hata sayaçlarını kalıcı depodan yükle (Vercel her çalıştırmada
+        # süreci sıfırdan başlattığı için bellekteki sayaç kayboluyordu).
+        _err_state = load_error_state()
+        _error_counts.clear(); _error_counts.update(_err_state["counts"])
+        _error_alerted.clear(); _error_alerted.update(_err_state["alerted"])
+
         if not tracked:
             logger.info("Takip edilen hoca yok, kontrol atlanıyor.")
             if not silent:
@@ -146,8 +153,13 @@ async def check_professors(silent: bool = False, reply_chat_id=None) -> int:
                 logger.error("Beklenmeyen hata (%s): %s", url, exc, exc_info=True)
                 professor_name = names.get(url, url.rstrip("/").split("/")[-1])
                 _error_counts[url] = _error_counts.get(url, 0) + 1
-                if not silent and _error_counts[url] <= MAX_CONSECUTIVE_ERRORS:
-                    await send_error_alert(f"{professor_name}\n{exc}")
+                if not silent and _error_counts[url] == MAX_CONSECUTIVE_ERRORS:
+                    _error_alerted[url] = True
+                    await send_error_alert(
+                        f"{professor_name}\n"
+                        f"Art arda {MAX_CONSECUTIVE_ERRORS}. hata: {exc}\n"
+                        f"Sonraki hatalar sessizce geçilecek."
+                    )
                 failed_names.append(professor_name)
                 continue
             professor_name = result["professor_name"]
@@ -197,9 +209,8 @@ async def check_professors(silent: bool = False, reply_chat_id=None) -> int:
                             f"Art arda {consecutive}. hata: {result['error']}\n"
                             f"Sonraki hatalar sessizce geçilecek."
                         )
-                    elif consecutive < MAX_CONSECUTIVE_ERRORS:
-                        await send_error_alert(f"{professor_name}\n{result['error']}")
-                    # consecutive > MAX: already alerted, stay silent
+                    # Tek seferlik hatalar sessiz geçilir; yalnızca art arda
+                    # MAX_CONSECUTIVE_ERRORS kez olursa bir kez uyarılır.
                 failed_names.append(professor_name)
                 continue
 
@@ -251,6 +262,11 @@ async def check_professors(silent: bool = False, reply_chat_id=None) -> int:
 
         save_seen(seen)
         save_professor_names(names)
+        # Takipten çıkarılan hocaların sayaçlarını atarak kaydet
+        save_error_state({
+            "counts": {u: c for u, c in _error_counts.items() if u in tracked and c > 0},
+            "alerted": {u: a for u, a in _error_alerted.items() if u in tracked and a},
+        })
 
         if not silent:
             if total_new > 0:
