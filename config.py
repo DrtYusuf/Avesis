@@ -36,6 +36,8 @@ HEADERS = {
 }
 
 REQUEST_TIMEOUT = int(os.getenv("REQUEST_TIMEOUT", "15"))
+# Hocalar arası bekleme (sn): art arda istekler AVESİS güvenlik duvarına takılmasın
+REQUEST_DELAY = float(os.getenv("REQUEST_DELAY", "3"))
 
 # ── Redis (Vercel serverless depolama) ───────────────────────────────────────
 UPSTASH_REDIS_REST_URL = os.getenv("UPSTASH_REDIS_REST_URL", "")

@@ -140,7 +140,9 @@ async def check_professors(silent: bool = False, reply_chat_id=None) -> int:
         checked_names: list[str] = []   # bu turda ulaşılan hocalar
         failed_names: list[str] = []    # bu turda ulaşılamayan hocalar
 
-        for url in tracked:
+        for i, url in enumerate(tracked):
+            if i > 0 and config.REQUEST_DELAY > 0:
+                await asyncio.sleep(config.REQUEST_DELAY)
             # A URL with no entry in seen.json has never been checked — either the
             # very first run or a profile just added through /seç. Its existing
             # announcements are baselined silently instead of being announced.

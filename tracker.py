@@ -14,6 +14,7 @@ from config import HEADERS, REQUEST_TIMEOUT
 _session = requests.Session()
 _retry = Retry(
     total=3,
+    connect=1,  # bağlantı kurulamıyorsa üst üste deneyip güvenlik duvarını kızdırma
     backoff_factor=2,
     status_forcelist=[429, 500, 502, 503, 504],
     allowed_methods=["GET"],
@@ -293,10 +294,10 @@ def scrape_professor(profile_url: str) -> dict:
         # YTÜ: announcements are on the /dokumanlar sub-page
         if base_url.endswith("/dokumanlar"):
             urls_to_try = [base_url]
-            name_url = base_url[: -len("/dokumanlar")]
         else:
             urls_to_try = [base_url + "/dokumanlar"]
-            name_url = base_url
+        # İsim /dokumanlar sayfasında da yazıyor; ayrı istek atılmaz.
+        name_url = None
     else:
         # Generic: try /duyurular first, then base URL
         urls_to_try = []
@@ -305,15 +306,16 @@ def scrape_professor(profile_url: str) -> dict:
         urls_to_try.append(base_url)
         name_url = base_url
 
-    # Fetch professor name from the base profile page
-    try:
-        name_resp = _session.get(name_url, timeout=REQUEST_TIMEOUT)
-        name_resp.raise_for_status()
-        name_soup = BeautifulSoup(name_resp.text, "html.parser")
-        result["professor_name"] = _extract_professor_name(name_soup)
-    except requests.RequestException as e:
-        logger.warning("Could not fetch profile for name: %s", e)
-        result["professor_name"] = parsed.path.strip("/").split("/")[-1]
+    # Fetch professor name from the base profile page (generic AVESİS only)
+    if name_url:
+        try:
+            name_resp = _session.get(name_url, timeout=REQUEST_TIMEOUT)
+            name_resp.raise_for_status()
+            name_soup = BeautifulSoup(name_resp.text, "html.parser")
+            result["professor_name"] = _extract_professor_name(name_soup)
+        except requests.RequestException as e:
+            logger.warning("Could not fetch profile for name: %s", e)
+            result["professor_name"] = parsed.path.strip("/").split("/")[-1]
 
     # Fetch and parse announcements
     for url in urls_to_try:
@@ -326,6 +328,8 @@ def scrape_professor(profile_url: str) -> dict:
             continue
 
         soup = BeautifulSoup(response.text, "html.parser")
+        if not result["professor_name"]:
+            result["professor_name"] = _extract_professor_name(soup)
 
         if _is_ytu(profile_url):
             announcements = _parse_ytu_dokumanlar(soup, profile_url)
