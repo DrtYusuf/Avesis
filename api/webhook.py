@@ -28,6 +28,7 @@ import config
 from bot import set_bot
 from main import cmd_kontrol, cmd_durum
 from selection import cmd_sec, on_callback
+from storage import claim_update
 import main as _main
 
 
@@ -71,6 +72,14 @@ class handler(BaseHTTPRequestHandler):
         try:
             content_length = int(self.headers.get("Content-Length", 0))
             body = json.loads(self.rfile.read(content_length))
+
+            # Telegram yavaş cevapta aynı update'i tekrar gönderir; ikinci
+            # kez işleme (yoksa /kontrol sonsuz döngüye girer).
+            if not claim_update(body.get("update_id")):
+                logger.info("Tekrar gelen update atlandi: %s", body.get("update_id"))
+                self.send_response(200)
+                self.end_headers()
+                return
 
             async def _process():
                 app = await _init_app()

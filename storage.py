@@ -242,3 +242,21 @@ def load_error_state() -> dict:
 
 def save_error_state(state: dict):
     _save_json("error_state", os.path.join(DATA_DIR, "error_state.json"), state)
+
+
+# ── Telegram update de-duplication (webhook retries) ─────────────────────────
+
+def claim_update(update_id) -> bool:
+    """Return True the first time an update_id is seen, False on retries.
+
+    Telegram re-sends an update when the webhook answers slowly; without this
+    a long /kontrol would be run again and again.
+    """
+    r = _get_redis()
+    if r is None or update_id is None:
+        return True
+    try:
+        return bool(r.set(f"update:{update_id}", "1", nx=True, ex=86400))
+    except Exception as e:
+        logger.error("Update kaydi yapilamadi: %s", e)
+        return True
